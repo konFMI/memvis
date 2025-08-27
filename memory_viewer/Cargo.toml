@@ -1,15 +1,15 @@
 [package]
-name = "memvis_lient_server"
+name = "memory_viewer"
 version = "0.1.0"
 edition = "2024"
 
 [[bin]]
 name = "memvis_server"
-path = "src/server.rs"
+path = "src/bin/server.rs"
 
 [[bin]]
 name = "memvis_client"
-path = "src/client.rs"
+path = "src/bin/client.rs"
 
 [dependencies]
 crossterm = "0.27"

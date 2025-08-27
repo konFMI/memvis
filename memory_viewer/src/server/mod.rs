@@ -7,13 +7,8 @@ use std::{
 };
 
 use prost::Message;
-
-mod proto {
-    include!(concat!(env!("OUT_DIR"), "/memory.rs"));
-}
-
-use proto::{Command, MemoryDump};
-use proto::command::CommandType;
+use crate::proto::{Command, MemoryDump};
+use crate::proto::command::CommandType;
 
 const CHUNK_SIZE: usize = 128;             // Number of bytes sent per memory response
 const BYTES_PER_LINE: usize = 16;          // Number of bytes displayed per formatted line
@@ -220,7 +215,7 @@ fn handle_client(mut stream: TcpStream) {
 }
 
 // 🚀 Entry point
-fn main() {
+pub fn run_server() {
     let address = get_server_address();
     let listener = TcpListener::bind(address).expect("Could not bind");
     println!("🚀 Server listening on {}", address);

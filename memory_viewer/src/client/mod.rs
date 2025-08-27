@@ -13,30 +13,15 @@ use crossterm::{
 };
 
 use prost::Message;
+use crate::proto::{Command, MemoryDump};
+use crate::proto::command::CommandType;
 
-mod proto {
-    include!(concat!(env!("OUT_DIR"), "/memory.rs"));
-}
-
-use proto::{Command, MemoryDump};
-use proto::command::CommandType;
+use crate::common::{println_aligned, println_aligned_str};
 
 const DUMP_BUFFER_SIZE: usize = 4096;
 const REFRESH_KEY_UP: CommandType = CommandType::Up;
 const REFRESH_KEY_DOWN: CommandType = CommandType::Down;
 const INIT_COMMAND: CommandType = CommandType::Pid;
-
-fn print_aligned_line(args: std::fmt::Arguments) {
-    let mut out = stdout();
-    write!(out, "\r{}\n", args).unwrap();
-    out.flush().unwrap();
-}
-
-macro_rules! println_aligned {
-    ($($arg:tt)*) => {
-        print_aligned_line(format_args!($($arg)*))
-    };
-}
 
 fn get_arguments() -> (SocketAddr, u32) {
     let args: Vec<String> = env::args().collect();
@@ -77,9 +62,9 @@ fn read_memory_dump(stream: &mut TcpStream) -> Option<MemoryDump> {
     MemoryDump::decode(&buffer[..size]).ok()
 }
 
-fn handle_input(stream: &mut TcpStream, pid: u32) {
+fn run(stream: &mut TcpStream, pid: u32) {
     send_command(stream, INIT_COMMAND, pid).unwrap();
-    println_aligned!("Use ↑/↓ to navigate memory. Press 'q' to quit.\n");
+    println_aligned_str("Use ↑/↓ to navigate memory. Press 'q' to quit.\n");
 
     enable_raw_mode().expect("Failed to enable raw mode");
 
@@ -89,7 +74,7 @@ fn handle_input(stream: &mut TcpStream, pid: u32) {
                 KeyCode::Up => Some(REFRESH_KEY_UP),
                 KeyCode::Down => Some(REFRESH_KEY_DOWN),
                 KeyCode::Char('q') | KeyCode::Char('Q') => {
-                    println_aligned!("Exiting...");
+                    println_aligned_str("Exiting...");
                     break;
                 }
                 _ => None,
@@ -102,46 +87,52 @@ fn handle_input(stream: &mut TcpStream, pid: u32) {
 
                 if let Some(dump) = read_memory_dump(stream) {
                     if dump.status.contains("Insufficient permission") {
-                        println_aligned!("{}", dump.status);
-                        println_aligned!("Client exiting due to insufficient rights.");
+                        println_aligned_str(&dump.status);
+                        println_aligned_str("Client exiting due to insufficient rights.");
                         disable_raw_mode().expect("Failed to disable raw mode");
-                        println_aligned!("");
+                        println_aligned_str("");
                         process::exit(1);
                     }
 
-                    println_aligned!("{}", dump.status);
+                    println_aligned_str(&dump.status);
 
-                    println_aligned!(
+                    println_aligned(format_args!(
                         "Region [{}] 0x{:X} - 0x{:X} | Name: {}",
                         dump.region_index,
                         dump.region_start,
                         dump.region_end,
-                        dump.region_name
+                        dump.region_name)
                     );
 
                     for line in dump.lines.iter() {
                         let clean = line.trim_end_matches(&['\r', '\n'][..]);
-                        println_aligned!("{}", clean)
+                        println_aligned_str(&clean);
                     }
 
                 } else {
-                    println_aligned!("Failed to decode memory dump.");
+                    println_aligned_str("Failed to decode memory dump.");
                 }
             }
         }
     }
 
     disable_raw_mode().expect("Failed to disable raw mode");
-    println_aligned!("");
+    println_aligned_str("");
 }
 
-fn main() {
+fn initialize() -> (TcpStream, u32) {
     let (address, pid) = get_arguments();
 
-    let mut stream = TcpStream::connect(address).unwrap_or_else(|e| {
+    let stream = TcpStream::connect(address).unwrap_or_else(|e| {
         eprintln!("❌ Failed to connect to server at {}: {}", address, e);
         process::exit(1);
     });
 
-    handle_input(&mut stream, pid);
+    (stream, pid)
+}
+
+pub fn run_client() {
+    let (mut stream, pid) = initialize();
+
+    run(&mut stream, pid);
 }
